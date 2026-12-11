@@ -1,0 +1,48 @@
+name: Moderar comentarios
+
+# Cada issue o comentario nuevo (o editado) de otra persona pasa por Claude.
+# Si es ofensivo, el comentario se oculta o el issue se cierra y se bloquea.
+# Necesita el secreto ANTHROPIC_API_KEY en Settings > Secrets and variables > Actions.
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  workflow_dispatch:
+    inputs:
+      texto:
+        description: "Texto de prueba (solo se clasifica, no se oculta nada)"
+        required: true
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  moderar:
+    # No revisa lo que escribe el dueño del repositorio ni lo que publican los bots
+    # (salvo la prueba manual, que lanza el dueño).
+    if: github.event_name == 'workflow_dispatch' || (github.actor != github.repository_owner && !endsWith(github.actor, '[bot]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar el cliente de Claude
+        run: pip install --quiet --disable-pip-version-check "anthropic>=2.20,<3"
+
+      - name: Revisar la publicación
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python .github/scripts/moderar_comentarios.py
